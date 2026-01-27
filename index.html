@@ -900,6 +900,17 @@
             }
         ];
 
+        // DREAMLO API CONFIGURATION
+        // ==========================================
+        // Go to http://dreamlo.com to get your keys
+        // Copy the "Public Code" and "Private Code" below
+        const dreamloConfig = {
+            public: "697868b28f40bb1184c573ab",   // Example: "660c1d..."
+            private: "VJZ7riZZ3kmXsHTU9VrTUAHtM8_kDP-UmjGzxNnZi1wQ", // Example: "660c1d...sws"
+            url: "https://www.dreamlo.com/lb/" // Changed to https
+        };
+        // ==========================================
+
         let currentQuestionIndex = 0;
         let score = 0;
         let timeLeft = 40;
@@ -1065,11 +1076,36 @@
 
             document.getElementById('scoreMessage').textContent = message;
 
-            // Save score to localStorage
-            saveScore(currentPlayer, score);
+            // Save score to Global Leaderboard
+            saveGlobalScore(currentPlayer, score);
         }
 
-        function saveScore(name, score) {
+        function saveGlobalScore(name, score) {
+            if (dreamloConfig.private === "YOUR_PRIVATE_CODE_HERE") {
+                console.warn("Dreamlo keys not configured. Saving to local storage only.");
+                saveLocalScore(name, score);
+                return;
+            }
+
+            // Encoded URI component for name to handle special characters
+            const safeName = encodeURIComponent(name);
+            // URL to add score: url + private_code + "/add/" + name + "/" + score
+            const addUrl = `${dreamloConfig.url}${dreamloConfig.private}/add/${safeName}/${score}`;
+
+            fetch(addUrl)
+                .then(response => {
+                    console.log("Score submitted to global leaderboard");
+                })
+                .catch(error => {
+                    console.error("Error submitting score:", error);
+                    saveLocalScore(name, score); // Fallback
+                });
+
+            // Also save locally for backup
+            saveLocalScore(name, score);
+        }
+
+        function saveLocalScore(name, score) {
             let scores = JSON.parse(localStorage.getItem('cyberQuizScores') || '[]');
 
             const newScore = {
@@ -1100,37 +1136,96 @@
             document.getElementById('resultsScreen').classList.add('hidden');
             document.getElementById('scoreboardScreen').classList.remove('hidden');
 
-            loadScoreboard();
+            loadGlobalScoreboard();
         }
 
-        function loadScoreboard() {
+        function loadGlobalScoreboard() {
+            const scoreboardList = document.getElementById('scoreboardList');
+            scoreboardList.innerHTML = '<div class="empty-scoreboard"><p>Loading global scores...</p></div>';
+
+            if (dreamloConfig.public === "YOUR_PUBLIC_CODE_HERE") {
+                scoreboardList.innerHTML = '<div class="empty-scoreboard"><p>⚠️ Global Leaderboard not configured.</p><p>Showing local scores.</p></div>';
+                setTimeout(loadLocalScoreboard, 1500);
+                return;
+            }
+
+            // URL to get JSON: url + public_code + "/json"
+            const getUrl = `${dreamloConfig.url}${dreamloConfig.public}/json`;
+
+            fetch(getUrl)
+                .then(response => response.json())
+                .then(data => {
+                    let entries = [];
+
+                    if (data.dreamlo && data.dreamlo.leaderboard) {
+                        const lb = data.dreamlo.leaderboard.entry;
+                        if (Array.isArray(lb)) {
+                            entries = lb;
+                        } else if (lb) {
+                            // Single entry comes as object, not array
+                            entries = [lb];
+                        }
+                    }
+
+                    if (entries.length === 0) {
+                        scoreboardList.innerHTML = `
+                            <div class="empty-scoreboard">
+                                <p>🎯 No global scores yet!</p>
+                                <p>Be the first to complete the quiz!</p>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    renderScoreboard(entries);
+                })
+                .catch(error => {
+                    console.error("Error loading global scores:", error);
+                    scoreboardList.innerHTML = '<div class="empty-scoreboard"><p>Error loading global scores.</p><p>Showing local scores.</p></div>';
+                    setTimeout(loadLocalScoreboard, 1500);
+                });
+        }
+
+        function loadLocalScoreboard() {
             const scores = JSON.parse(localStorage.getItem('cyberQuizScores') || '[]');
+            renderScoreboard(scores);
+        }
+
+        function renderScoreboard(scores) {
             const scoreboardList = document.getElementById('scoreboardList');
 
-            if (scores.length === 0) {
+            if (!scores || scores.length === 0) {
                 scoreboardList.innerHTML = `
                     <div class="empty-scoreboard">
-                        <p>🎯 No scores yet!</p>
-                        <p>Be the first to complete the quiz!</p>
+                        <p>🎯 No scores found!</p>
                     </div>
                 `;
                 return;
             }
 
-            // Show only top 10
-            const topScores = scores.slice(0, 10);
+            // Take top 20
+            const topScores = scores.slice(0, 20);
 
             scoreboardList.innerHTML = topScores.map((entry, index) => {
                 const rank = index + 1;
                 const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`;
                 const topClass = rank === 1 ? 'top-1' : rank === 2 ? 'top-2' : rank === 3 ? 'top-3' : '';
 
+                // Handle different date formats or missing dates from API
+                let dateDisplay = entry.date || entry.seconds || '';
+                // Dreamlo returns 'date' as a string if configured, or we can use 'seconds' as a proxy if needed but usually just name/score
+                // Actually dreamlo returns 'date' string like "1/27/2026 12:00:00 PM"
+                if (entry.date) {
+                    // split to just get date part if it's long
+                    dateDisplay = entry.date.split(' ')[0];
+                }
+
                 return `
                     <div class="score-entry ${topClass}">
                         <div class="score-rank">${medal}</div>
                         <div class="score-info">
                             <div class="score-name">${entry.name}</div>
-                            <div class="score-date">${entry.date}</div>
+                            <div class="score-date">${dateDisplay}</div>
                         </div>
                         <div class="score-points">${entry.score}/10</div>
                     </div>
