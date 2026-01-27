@@ -905,9 +905,9 @@
         // Go to http://dreamlo.com to get your keys
         // Copy the "Public Code" and "Private Code" below
         const dreamloConfig = {
-            public: "697868b28f40bb1184c573ab",   // Example: "660c1d..."
-            private: "VJZ7riZZ3kmXsHTU9VrTUAHtM8_kDP-UmjGzxNnZi1wQ", // Example: "660c1d...sws"
-            url: "https://www.dreamlo.com/lb/" // Changed to https
+            public: "697868b28f40bb1184c573ab",   // User's Public Key
+            private: "VJZ7riZZ3kmXsHTU9VrTUAHtM8_kDP-UmjGzxNnZi1wQ", // User's Private Key
+            url: "http://www.dreamlo.com/lb/" // Changed to http, routed through proxy
         };
         // ==========================================
 
@@ -1089,10 +1089,12 @@
 
             // Encoded URI component for name to handle special characters
             const safeName = encodeURIComponent(name);
-            // URL to add score: url + private_code + "/add/" + name + "/" + score
-            const addUrl = `${dreamloConfig.url}${dreamloConfig.private}/add/${safeName}/${score}`;
+            // Construct HTTP URL
+            const dreamloUrl = `${dreamloConfig.url}${dreamloConfig.private}/add/${safeName}/${score}`;
+            // Proxy URL: Use AllOrigins to fetch the HTTP content over HTTPS
+            const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(dreamloUrl);
 
-            fetch(addUrl)
+            fetch(proxyUrl)
                 .then(response => {
                     console.log("Score submitted to global leaderboard");
                 })
@@ -1149,10 +1151,12 @@
                 return;
             }
 
-            // URL to get JSON: url + public_code + "/json"
-            const getUrl = `${dreamloConfig.url}${dreamloConfig.public}/json`;
+            // Construct HTTP URL
+            const dreamloUrl = `${dreamloConfig.url}${dreamloConfig.public}/json`;
+            // Proxy URL
+            const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(dreamloUrl);
 
-            fetch(getUrl)
+            fetch(proxyUrl)
                 .then(response => response.json())
                 .then(data => {
                     let entries = [];
